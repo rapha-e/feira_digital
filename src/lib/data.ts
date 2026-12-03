@@ -66,9 +66,7 @@ export async function getBusinesses(filters?: {
 
   let queryBuilder = supabase
     .from("businesses")
-    .select(
-      `id, user_id, name, slug, bio, whatsapp, instagram, category_id, neighborhood, city, state, cep, latitude, longitude, avatar_url, is_open, free_delivery, store_pickup, accepts_pix, accepts_card, is_featured, featured_until, plan_tier, is_verified, product_limit, views_count, whatsapp_clicks_count, created_at, ${categorySelect}, products(id, business_id, title, description, price, image_url, is_available, created_at)`
-    )
+    .select(`*, ${categorySelect}, products(*)`)
     .order("created_at", { ascending: false });
 
   if (filters?.onlyOpen) {
@@ -90,7 +88,10 @@ export async function getBusinesses(filters?: {
     throw new Error("Não foi possível carregar as vitrines no momento.");
   }
 
-  let results = (data || []) as unknown as BusinessWithProducts[];
+  // Remove campos sensíveis (email, cnpj) antes de enviar à vitrine pública
+  let results = ((data || []) as unknown as BusinessWithProducts[]).map(
+    ({ email: _email, cnpj: _cnpj, ...publicBiz }) => publicBiz as BusinessWithProducts
+  );
 
   // Busca abrangente: nome da loja, bio, bairro ou título/descrição de produto
   if (filters?.query && filters.query.trim()) {

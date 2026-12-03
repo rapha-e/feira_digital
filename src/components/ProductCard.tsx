@@ -68,7 +68,12 @@ export function ProductCard({
         ? `${window.location.origin}/${storeSlug}`
         : storeUrl;
 
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    const isTouchDevice =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: coarse)").matches;
+
+    // Em mobile (touch), prioriza o menu nativo de compartilhamento
+    if (isTouchDevice && typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
           title: `${product.title} - ${businessName}`,
@@ -77,11 +82,11 @@ export function ProductCard({
         });
         return;
       } catch {
-        // Cancelado ou falhou: segue para fallback
+        // Cancelado ou falhou: segue para cópia de link
       }
     }
 
-    // Fallback Desktop: copia o link com feedback visual (ou abre WhatsApp se clipboard indisponível)
+    // Em Desktop (ou fallback mobile): copia o link com feedback visual "Copiado"
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(runtimeUrl);
