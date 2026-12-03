@@ -37,19 +37,7 @@ function LoginForm() {
     setMessage(null);
 
     const supabase = createClient();
-
-    // Mapeamento de usuários amigáveis para contas de e-mail no Supabase
-    let resolvedEmail = email.trim().toLowerCase();
-    const USERNAME_MAP: Record<string, string> = {
-      "disruptive": "rafa.busy@gmail.com",
-      "disruptive1": "rafa.busy+1@gmail.com",
-      "disruptive2": "rafa.busy+2@gmail.com",
-      "disruptive3": "rafa.busy+3@gmail.com",
-    };
-
-    if (USERNAME_MAP[resolvedEmail]) {
-      resolvedEmail = USERNAME_MAP[resolvedEmail];
-    }
+    const resolvedEmail = email.trim().toLowerCase();
 
     try {
       if (authMode === "forgot") {
@@ -175,22 +163,25 @@ function LoginForm() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+          <label htmlFor="login-email" className="block text-xs font-semibold text-stone-700 mb-1.5">
             {authMode === "forgot"
               ? "WhatsApp, Nome da Loja ou E-mail"
-              : "E-mail ou Usuário de Acesso"}
+              : "E-mail de Acesso"}
           </label>
           <div className="relative">
-            <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
-              type="text"
+              id="login-email"
+              name="email"
+              type={authMode === "forgot" ? "text" : "email"}
+              autoComplete="email"
               required
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder={
                 authMode === "forgot"
                   ? "Ex: 61999999999, Doces da Vovó ou seuemail@gmail.com"
-                  : "seuemail@exemplo.com ou Disruptive"
+                  : "seuemail@exemplo.com"
               }
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-900 placeholder:text-stone-400 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all shadow-xs"
             />
@@ -200,7 +191,7 @@ function LoginForm() {
         {authMode !== "forgot" && (
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-stone-700">
+              <label htmlFor="login-password" className="block text-xs font-semibold text-stone-700">
                 Senha
               </label>
               {authMode === "signin" && (
@@ -217,9 +208,12 @@ function LoginForm() {
               )}
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
+                id="login-password"
+                name="password"
                 type="password"
+                autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                 required
                 minLength={6}
                 value={password}

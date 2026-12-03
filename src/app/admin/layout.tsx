@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Painel Administrativo | Feira Digital",
+  title: "Painel Administrativo",
   robots: {
     index: false,
     follow: false,

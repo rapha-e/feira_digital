@@ -4,6 +4,7 @@ import React, { useState, useEffect, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  adminCheckSession,
   adminLoadData,
   adminUpdateBusiness,
   adminDeleteBusiness,
@@ -13,6 +14,7 @@ import {
   adminUpdateProduct,
   adminDeleteProduct,
 } from "@/app/actions";
+import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Business, BusinessWithProducts, Category, Product } from "@/types";
 import { formatDisplayPhone } from "@/lib/whatsapp";
@@ -49,11 +51,10 @@ import {
   Mail,
 } from "lucide-react";
 
-const ADMIN_USERNAMES = ["suporte", "suporte@feiradigital.com"];
-const ADMIN_PASSWORDS = ["d1sruptive", "D1sruptiv3", "d1sruptiv3", "D1sruptive"];
-
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -123,37 +124,6 @@ export default function AdminPage() {
 
   const [isPending, startTransition] = useTransition();
 
-  // Verifica se já estava autenticado na sessão
-  useEffect(() => {
-    const savedAuth = sessionStorage.getItem("feira_admin_auth");
-    if (savedAuth === "true") {
-      setIsAuthenticated(true);
-      loadAllData();
-    }
-  }, []);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError("");
-
-    const userClean = adminEmail.trim().toLowerCase();
-    const isUserValid = ADMIN_USERNAMES.includes(userClean);
-    const isPassValid = ADMIN_PASSWORDS.includes(adminPassword);
-
-    if (isUserValid && isPassValid) {
-      setIsAuthenticated(true);
-      sessionStorage.setItem("feira_admin_auth", "true");
-      loadAllData();
-    } else {
-      setLoginError("Credenciais inválidas. Verifique os dados de acesso de administrador.");
-    }
-  };
-
-  const handleLogout = () => {
-    sessionStorage.removeItem("feira_admin_auth");
-    setIsAuthenticated(false);
-  };
-
   const loadAllData = async () => {
     setLoading(true);
     try {
@@ -165,6 +135,77 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Verifica sessão administrativa real no servidor via Supabase Auth
+  useEffect(() => {
+    let active = true;
+    async function verifySession() {
+      try {
+        const res = await adminCheckSession();
+        if (!active) return;
+        if (res.isAdmin) {
+          setIsAuthenticated(true);
+          await loadAllData();
+        }
+      } catch {
+        // Sem sessão administrativa válida
+      } finally {
+        if (active) setCheckingAuth(false);
+      }
+    }
+    verifySession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+
+    if (!isSupabaseConfigured()) {
+      setLoginError("Supabase não configurado no ambiente.");
+      return;
+    }
+
+    setAuthenticating(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: adminEmail.trim(),
+        password: adminPassword,
+      });
+
+      if (error) {
+        setLoginError("Credenciais inválidas. Verifique seu e-mail e senha de administrador.");
+        return;
+      }
+
+      const session = await adminCheckSession();
+      if (!session.isAdmin) {
+        await supabase.auth.signOut();
+        setLoginError(
+          "Esta conta não possui permissão de administrador. Configure o papel 'admin' no Supabase Auth ou a variável ADMIN_EMAILS."
+        );
+        return;
+      }
+
+      setIsAuthenticated(true);
+      await loadAllData();
+    } catch {
+      setLoginError("Falha ao autenticar. Tente novamente.");
+    } finally {
+      setAuthenticating(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    }
+    setIsAuthenticated(false);
   };
 
   // Alterar Status Operacional de um MEI pelo Admin
@@ -622,6 +663,17 @@ export default function AdminPage() {
   );
 
   // --- TELA DE LOGIN DE ADMINISTRADOR ---
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-stone-900 flex flex-col justify-center items-center px-4 py-8 text-stone-100">
+        <div className="flex items-center gap-3 text-stone-300 text-sm font-medium">
+          <RefreshCw className="w-5 h-5 animate-spin text-emerald-500" />
+          <span>Verificando sessão administrativa...</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-stone-900 flex flex-col justify-center items-center px-4 py-8 text-stone-100">
@@ -647,25 +699,31 @@ export default function AdminPage() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                Usuário Administrador
+              <label htmlFor="admin-email" className="block text-xs font-semibold text-stone-300 mb-1.5">
+                E-mail do Administrador
               </label>
               <input
-                type="text"
+                id="admin-email"
+                name="email"
+                type="email"
+                autoComplete="email"
                 required
                 value={adminEmail}
                 onChange={e => setAdminEmail(e.target.value)}
-                placeholder="Digite seu usuário"
+                placeholder="admin@exemplo.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-800 bg-stone-900 text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-300 mb-1.5">
+              <label htmlFor="admin-password" className="block text-xs font-semibold text-stone-300 mb-1.5">
                 Senha de Acesso
               </label>
               <input
+                id="admin-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={adminPassword}
                 onChange={e => setAdminPassword(e.target.value)}
@@ -676,9 +734,10 @@ export default function AdminPage() {
 
             <button
               type="submit"
-              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all active:scale-[0.98] cursor-pointer"
+              disabled={authenticating}
+              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition-all active:scale-[0.98] cursor-pointer"
             >
-              Autenticar como Administrador
+              {authenticating ? "Autenticando..." : "Autenticar como Administrador"}
             </button>
           </form>
 
@@ -1679,7 +1738,7 @@ export default function AdminPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-stone-500">
-                    Dispara <code>fbq('track', 'Lead')</code> para campanhas de WhatsApp no Instagram.
+                    Dispara <code>{`fbq('track', 'Lead')`}</code> para campanhas de WhatsApp no Instagram.
                   </p>
                   <div className="text-[11px] font-mono text-stone-600 bg-white p-2 rounded-lg border border-stone-200">
                     NEXT_PUBLIC_META_PIXEL_ID

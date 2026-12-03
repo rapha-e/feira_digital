@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getAdminSupabaseClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Business, BusinessWithProducts, Category, Product, Sponsor } from "@/types";
@@ -53,68 +55,120 @@ export async function getBusinesses(filters?: {
   onlyOpen?: boolean;
   strictNeighborhood?: boolean;
 }): Promise<BusinessWithProducts[]> {
-  try {
-    if (!isSupabaseConfigured()) {
-      return [];
-    }
-
-    const supabase = await createClient();
-    let queryBuilder = supabase
-      .from("businesses")
-      .select("*, category:categories(*), products(*)")
-      .order("created_at", { ascending: false });
-
-    if (filters?.onlyOpen) {
-      queryBuilder = queryBuilder.eq("is_open", true);
-    }
-
-    if (filters?.strictNeighborhood && filters?.neighborhood) {
-      queryBuilder = queryBuilder.ilike("neighborhood", `%${filters.neighborhood}%`);
-    }
-
-    if (filters?.query) {
-      queryBuilder = queryBuilder.ilike("name", `%${filters.query}%`);
-    }
-
-    const { data, error } = await queryBuilder;
-
-    if (error || !data) {
-      return [];
-    }
-
-    let results = data as BusinessWithProducts[];
-
-    if (filters?.categorySlug) {
-      results = results.filter(b => b.category?.slug === filters.categorySlug);
-    }
-
-    return results;
-  } catch {
+  if (!isSupabaseConfigured()) {
     return [];
   }
+
+  const supabase = createPublicClient();
+  const categorySelect = filters?.categorySlug
+    ? "category:categories!inner(*)"
+    : "category:categories(*)";
+
+  let queryBuilder = supabase
+    .from("businesses")
+    .select(
+      `id, user_id, name, slug, bio, whatsapp, instagram, category_id, neighborhood, city, state, cep, latitude, longitude, avatar_url, is_open, free_delivery, store_pickup, accepts_pix, accepts_card, is_featured, featured_until, plan_tier, is_verified, product_limit, views_count, whatsapp_clicks_count, created_at, ${categorySelect}, products(id, business_id, title, description, price, image_url, is_available, created_at)`
+    )
+    .order("created_at", { ascending: false });
+
+  if (filters?.onlyOpen) {
+    queryBuilder = queryBuilder.eq("is_open", true);
+  }
+
+  if (filters?.categorySlug) {
+    queryBuilder = queryBuilder.eq("category.slug", filters.categorySlug);
+  }
+
+  if (filters?.strictNeighborhood && filters?.neighborhood) {
+    queryBuilder = queryBuilder.ilike("neighborhood", `%${filters.neighborhood}%`);
+  }
+
+  const { data, error } = await queryBuilder;
+
+  if (error) {
+    console.error("[getBusinesses Error]", error.message);
+    throw new Error("Não foi possível carregar as vitrines no momento.");
+  }
+
+  let results = (data || []) as unknown as BusinessWithProducts[];
+
+  // Busca abrangente: nome da loja, bio, bairro ou título/descrição de produto
+  if (filters?.query && filters.query.trim()) {
+    const qNorm = normalizeText(filters.query);
+    results = results.filter(b => {
+      if (normalizeText(b.name || "").includes(qNorm)) return true;
+      if (normalizeText(b.bio || "").includes(qNorm)) return true;
+      if (normalizeText(b.neighborhood || "").includes(qNorm)) return true;
+      if (
+        b.products?.some(
+          p =>
+            normalizeText(p.title || "").includes(qNorm) ||
+            normalizeText(p.description || "").includes(qNorm)
+        )
+      ) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  return results;
 }
 
-export async function getBusinessBySlug(slug: string): Promise<BusinessWithProducts | null> {
-  try {
+export async function getSitemapBusinesses(): Promise<Array<{ slug: string; created_at: string }>> {
+  if (!isSupabaseConfigured()) {
+    return [];
+  }
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("businesses")
+    .select("slug, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+  return data as Array<{ slug: string; created_at: string }>;
+}
+
+export const getBusinessBySlug = cache(
+  async (slug: string): Promise<BusinessWithProducts | null> => {
     if (!isSupabaseConfigured()) {
       return null;
     }
 
-    const supabase = await createClient();
+    const supabase = createPublicClient();
     const { data, error } = await supabase
       .from("businesses")
       .select("*, category:categories(*), products(*)")
       .eq("slug", slug)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      console.error("[getBusinessBySlug Error]", error.message);
+      throw new Error("Erro ao carregar dados da vitrine.");
+    }
+
+    if (!data) {
       return null;
     }
 
     return data as BusinessWithProducts;
-  } catch {
-    return null;
   }
+);
+
+export async function getSponsorById(id: string): Promise<Sponsor | null> {
+  if (!isSupabaseConfigured()) {
+    const list = getStoredSponsors();
+    return list.find(s => s.id === id) || null;
+  }
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("sponsors")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return data as Sponsor;
 }
 
 export async function recordStoreView(businessId: string): Promise<void> {
@@ -162,18 +216,31 @@ export async function getAllBusinessesAdmin(): Promise<BusinessWithProducts[]> {
       return [];
     }
 
-    // Tenta enriquecer com emails de auth.users via service role do admin
+    // Tenta enriquecer com emails de auth.users via service role do admin (paginado para >50 usuários)
     try {
       const adminClient = getAdminSupabaseClient();
-      const { data: usersData, error: usersError } = await adminClient.auth.admin.listUsers();
-      if (!usersError && usersData?.users) {
-        const emailMap = new Map<string, string>();
+      const emailMap = new Map<string, string>();
+      let page = 1;
+      const perPage = 200;
+
+      while (true) {
+        const { data: usersData, error: usersError } = await adminClient.auth.admin.listUsers({
+          page,
+          perPage,
+        });
+        if (usersError || !usersData?.users || usersData.users.length === 0) {
+          break;
+        }
         usersData.users.forEach(u => {
           if (u.id && u.email) {
             emailMap.set(u.id, u.email);
           }
         });
+        if (usersData.users.length < perPage) break;
+        page += 1;
+      }
 
+      if (emailMap.size > 0) {
         return (data as BusinessWithProducts[]).map(biz => ({
           ...biz,
           email: biz.email || emailMap.get(biz.user_id) || null,
@@ -268,8 +335,12 @@ export async function updateBusinessAdmin(
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Erro ao conectar ao Supabase";
-    updateMockBusiness(id, updates);
-    return { success: true, warning: msg };
+    console.error("[updateBusinessAdmin Error]", msg);
+    if (!isSupabaseConfigured()) {
+      updateMockBusiness(id, updates);
+      return { success: true, warning: msg };
+    }
+    return { success: false, error: msg };
   }
 }
 
@@ -281,10 +352,14 @@ export async function deleteBusinessAdmin(id: string): Promise<boolean> {
     }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("businesses").delete().eq("id", id);
-    return !error;
-  } catch {
-    deleteMockBusiness(id);
+    if (error) {
+      console.error("[deleteBusinessAdmin Error]", error.message);
+      return false;
+    }
     return true;
+  } catch (err) {
+    console.error("[deleteBusinessAdmin Exception]", err);
+    return false;
   }
 }
 
@@ -307,9 +382,13 @@ export async function createCategoryAdmin(category: { name: string; slug: string
       .select()
       .single();
 
-    if (error || !data) return null;
+    if (error || !data) {
+      console.error("[createCategoryAdmin Error]", error?.message);
+      return null;
+    }
     return data as Category;
-  } catch {
+  } catch (err) {
+    console.error("[createCategoryAdmin Exception]", err);
     return null;
   }
 }
@@ -322,10 +401,14 @@ export async function updateCategoryAdmin(id: string, updates: Partial<Category>
     }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("categories").update(updates).eq("id", id);
-    return !error;
-  } catch {
-    updateMockCategory(id, updates);
+    if (error) {
+      console.error("[updateCategoryAdmin Error]", error.message);
+      return false;
+    }
     return true;
+  } catch (err) {
+    console.error("[updateCategoryAdmin Exception]", err);
+    return false;
   }
 }
 
@@ -337,10 +420,14 @@ export async function deleteCategoryAdmin(id: string): Promise<boolean> {
     }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("categories").delete().eq("id", id);
-    return !error;
-  } catch {
-    deleteMockCategory(id);
+    if (error) {
+      console.error("[deleteCategoryAdmin Error]", error.message);
+      return false;
+    }
     return true;
+  } catch (err) {
+    console.error("[deleteCategoryAdmin Exception]", err);
+    return false;
   }
 }
 
@@ -352,10 +439,14 @@ export async function updateProductAdmin(id: string, updates: Partial<Product>):
     }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("products").update(updates).eq("id", id);
-    return !error;
-  } catch {
-    updateMockProduct(id, updates);
+    if (error) {
+      console.error("[updateProductAdmin Error]", error.message);
+      return false;
+    }
     return true;
+  } catch (err) {
+    console.error("[updateProductAdmin Exception]", err);
+    return false;
   }
 }
 
@@ -367,10 +458,14 @@ export async function deleteProductAdmin(id: string): Promise<boolean> {
     }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("products").delete().eq("id", id);
-    return !error;
-  } catch {
-    deleteMockProduct(id);
+    if (error) {
+      console.error("[deleteProductAdmin Error]", error.message);
+      return false;
+    }
     return true;
+  } catch (err) {
+    console.error("[deleteProductAdmin Exception]", err);
+    return false;
   }
 }
 
@@ -518,112 +613,115 @@ export async function recordSponsorClick(sponsorId: string): Promise<void> {
 }
 
 export async function toggleSponsorActive(sponsorId: string, isActive: boolean): Promise<boolean> {
-  // Persistência em arquivo local
-  const list = getStoredSponsors();
-  const spon = list.find(s => s.id === sponsorId);
-  if (spon) {
-    spon.is_active = isActive;
-    persistStoredSponsors(list);
+  if (!isSupabaseConfigured()) {
+    const list = getStoredSponsors();
+    const spon = list.find(s => s.id === sponsorId);
+    if (spon) {
+      spon.is_active = isActive;
+      persistStoredSponsors(list);
+      return true;
+    }
+    return false;
   }
 
   try {
-    if (!isSupabaseConfigured()) {
-      return true;
-    }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("sponsors").update({ is_active: isActive }).eq("id", sponsorId);
     if (error) {
-      console.warn("[toggleSponsorActive] Erro no Supabase (usando persistência local):", error.message);
+      console.error("[toggleSponsorActive Error]", error.message);
+      return false;
     }
     return true;
-  } catch {
-    return true;
+  } catch (err) {
+    console.error("[toggleSponsorActive Exception]", err);
+    return false;
   }
 }
 
 export async function createSponsorAdmin(sponsorData: Partial<Sponsor>): Promise<boolean> {
   const generatedId = sponsorData.id || `spon-${Date.now()}`;
-  const newLocalSponsor: Sponsor = {
-    id: generatedId,
-    name: sponsorData.name || "Novo Parceiro",
-    title: sponsorData.title || "Oferta Especial",
-    subtitle: sponsorData.subtitle || "",
-    image_url: sponsorData.image_url || null,
-    target_url: sponsorData.target_url || "https://wa.me/5561999999999",
-    placement: sponsorData.placement || "home",
-    cta_text: sponsorData.cta_text || "Saiba Mais",
-    badge_text: sponsorData.badge_text || "Parceiro Oficial",
-    is_active: sponsorData.is_active ?? true,
-    views_count: 0,
-    clicks_count: 0,
-    created_at: new Date().toISOString(),
-  };
 
-  // Grava no arquivo persistente
-  const list = getStoredSponsors();
-  list.unshift(newLocalSponsor);
-  persistStoredSponsors(list);
+  if (!isSupabaseConfigured()) {
+    const newLocalSponsor: Sponsor = {
+      id: generatedId,
+      name: sponsorData.name || "Novo Parceiro",
+      title: sponsorData.title || "Oferta Especial",
+      subtitle: sponsorData.subtitle || "",
+      image_url: sponsorData.image_url || null,
+      target_url: sponsorData.target_url || "https://wa.me/5561999999999",
+      placement: sponsorData.placement || "home",
+      cta_text: sponsorData.cta_text || "Saiba Mais",
+      badge_text: sponsorData.badge_text || "Parceiro Oficial",
+      is_active: sponsorData.is_active ?? true,
+      views_count: 0,
+      clicks_count: 0,
+      created_at: new Date().toISOString(),
+    };
+    const list = getStoredSponsors();
+    list.unshift(newLocalSponsor);
+    persistStoredSponsors(list);
+    return true;
+  }
 
   try {
-    if (!isSupabaseConfigured()) {
-      return true;
-    }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("sponsors").insert([{ ...sponsorData, id: generatedId }]);
     if (error) {
-      console.warn("[createSponsorAdmin] Tabela no Supabase inacessível, gravado no arquivo local:", error.message);
-      return true;
+      console.error("[createSponsorAdmin Error]", error.message);
+      return false;
     }
     return true;
-  } catch {
-    return true;
+  } catch (err) {
+    console.error("[createSponsorAdmin Exception]", err);
+    return false;
   }
 }
 
 export async function updateSponsorAdmin(sponsorId: string, updates: Partial<Sponsor>): Promise<boolean> {
-  // Grava no arquivo persistente
-  const list = getStoredSponsors();
-  const sponIndex = list.findIndex(s => s.id === sponsorId);
-  if (sponIndex !== -1) {
-    list[sponIndex] = { ...list[sponIndex], ...updates };
-    persistStoredSponsors(list);
+  if (!isSupabaseConfigured()) {
+    const list = getStoredSponsors();
+    const sponIndex = list.findIndex(s => s.id === sponsorId);
+    if (sponIndex !== -1) {
+      list[sponIndex] = { ...list[sponIndex], ...updates };
+      persistStoredSponsors(list);
+      return true;
+    }
+    return false;
   }
 
   try {
-    if (!isSupabaseConfigured()) {
-      return sponIndex !== -1;
-    }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("sponsors").update(updates).eq("id", sponsorId);
     if (error) {
-      console.warn("[updateSponsorAdmin] Erro no Supabase (mantido no arquivo local):", error.message);
-      return true;
+      console.error("[updateSponsorAdmin Error]", error.message);
+      return false;
     }
     return true;
-  } catch {
-    return sponIndex !== -1;
+  } catch (err) {
+    console.error("[updateSponsorAdmin Exception]", err);
+    return false;
   }
 }
 
 export async function deleteSponsorAdmin(sponsorId: string): Promise<boolean> {
-  // Remove do arquivo persistente
-  const list = getStoredSponsors();
-  const filtered = list.filter(s => s.id !== sponsorId);
-  persistStoredSponsors(filtered);
+  if (!isSupabaseConfigured()) {
+    const list = getStoredSponsors();
+    const filtered = list.filter(s => s.id !== sponsorId);
+    persistStoredSponsors(filtered);
+    return true;
+  }
 
   try {
-    if (!isSupabaseConfigured()) {
-      return true;
-    }
     const supabase = getAdminSupabaseClient();
     const { error } = await supabase.from("sponsors").delete().eq("id", sponsorId);
     if (error) {
-      console.warn("[deleteSponsorAdmin] Erro no Supabase (removido do arquivo local):", error.message);
-      return true;
+      console.error("[deleteSponsorAdmin Error]", error.message);
+      return false;
     }
     return true;
-  } catch {
-    return true;
+  } catch (err) {
+    console.error("[deleteSponsorAdmin Exception]", err);
+    return false;
   }
 }
 

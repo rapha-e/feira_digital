@@ -1,4 +1,4 @@
-import { BusinessWithProducts, Category, Business, Product } from "@/types";
+import { BusinessWithProducts, Category, Business, Product, Sponsor } from "@/types";
 
 export const INITIAL_CATEGORIES: Category[] = [
   { id: "cat-1", name: "Alimentação & Confeitaria", slug: "alimentacao-confeitaria", icon: "Utensils" },
@@ -272,7 +272,7 @@ export function incrementMockView(businessId: string) {
   }
 }
 
-export const INITIAL_SPONSORS: any[] = [
+export const INITIAL_SPONSORS: Sponsor[] = [
   {
     id: "spon-2",
     name: "Contabilidade & Registro MEI DF",

@@ -24,6 +24,7 @@ export function ProductCard({
   storeSlug,
 }: ProductCardProps) {
   const [copied, setCopied] = useState(false);
+  const [expandedDesc, setExpandedDesc] = useState(false);
 
   const whatsappOrderUrl = buildProductWhatsAppLink(
     businessWhatsApp,
@@ -33,9 +34,8 @@ export function ProductCard({
     product.custom_whatsapp_message
   );
 
-  const storeUrl = typeof window !== "undefined" && storeSlug
-    ? `${window.location.origin}/${storeSlug}`
-    : `https://feiradigital.local/${storeSlug || ""}`;
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://feira-digital-xi.vercel.app").replace(/\/$/, "");
+  const storeUrl = `${siteUrl}/${storeSlug || ""}`;
 
   const whatsappShareUrl = buildProductShareLink(
     businessName,
@@ -61,21 +61,42 @@ export function ProductCard({
     });
   };
 
-  const handleShareClick = (e: React.MouseEvent) => {
-    // Se for em ambiente que suporta navigator.share, tenta usar, senão abre o link do WhatsApp
-    if (typeof navigator !== "undefined" && navigator.share) {
-      e.preventDefault();
-      navigator
-        .share({
+  const handleShareClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    const runtimeUrl =
+      typeof window !== "undefined" && storeSlug
+        ? `${window.location.origin}/${storeSlug}`
+        : storeUrl;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
           title: `${product.title} - ${businessName}`,
           text: `Confira ${product.title} (${formattedPrice}) na loja de ${businessName}!`,
-          url: storeUrl,
-        })
-        .catch(() => {
-          window.open(whatsappShareUrl, "_blank");
+          url: runtimeUrl,
         });
+        return;
+      } catch {
+        // Cancelado ou falhou: segue para fallback
+      }
     }
+
+    // Fallback Desktop: copia o link com feedback visual (ou abre WhatsApp se clipboard indisponível)
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(runtimeUrl);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        return;
+      } catch {
+        // Fallback final: compartilhar via WhatsApp
+      }
+    }
+
+    window.open(whatsappShareUrl, "_blank", "noopener,noreferrer");
   };
+
+  const isLongDescription = Boolean(product.description && product.description.length > 52);
 
   return (
     <div className="flex flex-col bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden transition-all duration-200 hover:shadow-md hover:border-emerald-300 group">
@@ -91,7 +112,7 @@ export function ProductCard({
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center text-stone-300 gap-1 bg-stone-50">
-            <Package className="w-6 h-6" />
+            <Package className="w-6 h-6" aria-hidden="true" />
             <span className="text-[10px] font-medium text-stone-400">Sem foto</span>
           </div>
         )}
@@ -100,10 +121,22 @@ export function ProductCard({
         <button
           type="button"
           onClick={handleShareClick}
-          title="Compartilhar este produto"
-          className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 text-stone-700 hover:text-emerald-700 hover:bg-white shadow-2xs backdrop-blur-md transition-all active:scale-90 cursor-pointer"
+          title={copied ? "Link copiado!" : "Compartilhar este produto"}
+          aria-label={copied ? "Link copiado" : `Compartilhar ${product.title}`}
+          className={`absolute top-2 right-2 p-1.5 rounded-full shadow-2xs backdrop-blur-md transition-all active:scale-90 cursor-pointer flex items-center gap-1 ${
+            copied
+              ? "bg-emerald-600 text-white px-2"
+              : "bg-white/90 text-stone-700 hover:text-emerald-700 hover:bg-white"
+          }`}
         >
-          <Share2 className="w-3 h-3" />
+          {copied ? (
+            <>
+              <Check className="w-3 h-3" aria-hidden="true" />
+              <span className="text-[10px] font-bold">Copiado</span>
+            </>
+          ) : (
+            <Share2 className="w-3 h-3" aria-hidden="true" />
+          )}
         </button>
       </div>
 
@@ -118,11 +151,26 @@ export function ProductCard({
             {product.title}
           </h3>
 
-          {/* Descrição Curta */}
+          {/* Descrição com opção de expandir detalhes completos */}
           {product.description && (
-            <p className="text-[11px] text-stone-400 line-clamp-1 leading-normal">
-              {product.description}
-            </p>
+            <div>
+              <p
+                className={`text-[11px] text-stone-500 leading-normal ${
+                  expandedDesc ? "" : "line-clamp-2"
+                }`}
+              >
+                {product.description}
+              </p>
+              {isLongDescription && (
+                <button
+                  type="button"
+                  onClick={() => setExpandedDesc(prev => !prev)}
+                  className="text-[10px] font-semibold text-emerald-700 hover:underline mt-0.5 cursor-pointer"
+                >
+                  {expandedDesc ? "Ver menos" : "Ver mais"}
+                </button>
+              )}
+            </div>
           )}
 
           {/* Preço em Evidência com Tipografia Harmoniosa */}

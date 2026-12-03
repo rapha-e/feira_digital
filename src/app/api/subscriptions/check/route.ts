@@ -1,10 +1,32 @@
-import { NextResponse } from "next/server";
-import { processExpiredSubscriptions, getBusinessSubscriptionInfo } from "@/lib/subscription";
+import { NextRequest, NextResponse } from "next/server";
+import { processExpiredSubscriptions, getBusinessSubscriptionInfo, SubscriptionInfo } from "@/lib/subscription";
 import { getAdminSupabaseClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isAuthorizedCronOrAdmin } from "@/lib/auth/admin";
 
-export async function GET() {
+interface EnhancedBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  email: string | null;
+  whatsapp: string;
+  neighborhood: string;
+  city: string;
+  plan_tier: string | null;
+  is_featured: boolean | null;
+  featured_until: string | null;
+  is_verified: boolean | null;
+  product_limit: number | null;
+  subscription: SubscriptionInfo;
+}
+
+export async function GET(request: NextRequest) {
   try {
+    const authorized = await isAuthorizedCronOrAdmin(request);
+    if (!authorized) {
+      return NextResponse.json({ success: false, error: "Não autorizado" }, { status: 401 });
+    }
+
     if (!isSupabaseConfigured()) {
       return NextResponse.json({ success: true, message: "Modo mock", stats: {} });
     }
@@ -23,14 +45,14 @@ export async function GET() {
       return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
     }
 
-    const expiringSoon: any[] = [];
-    const inGracePeriod: any[] = [];
-    const activePaid: any[] = [];
-    const freeTier: any[] = [];
+    const expiringSoon: EnhancedBusiness[] = [];
+    const inGracePeriod: EnhancedBusiness[] = [];
+    const activePaid: EnhancedBusiness[] = [];
+    const freeTier: EnhancedBusiness[] = [];
 
     businesses.forEach(biz => {
       const sub = getBusinessSubscriptionInfo(biz);
-      const enhancedBiz = {
+      const enhancedBiz: EnhancedBusiness = {
         ...biz,
         subscription: sub,
       };
@@ -60,8 +82,9 @@ export async function GET() {
       inGracePeriod,
       activePaid,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Subscription Check Error]", err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Erro ao verificar assinaturas";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabaseClient } from "@/lib/supabase/admin";
+import { isAuthorizedCronOrAdmin } from "@/lib/auth/admin";
 import {
   getBusinessSubscriptionInfo,
   processExpiredSubscriptions,
@@ -9,21 +10,13 @@ import { Business } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Endpoint de automação de notificações por e-mail e rotina de ciclo de vida.
- * Pode ser chamado por um Cron Job diário (ex: Vercel Cron, Supabase pg_cron, EasyCron)
- * ou manualmente pelo painel administrativo.
- *
- * Ações executadas:
- * 1. Processa downgrades de planos cujo prazo de confiança de 5 dias já expirou (processExpiredSubscriptions).
- * 2. Identifica lojas a 3 dias do vencimento (Alerta Preventivo de Alta Conversão).
- * 3. Identifica lojas recém-vencidas (Aviso de Concessão de 5 Dias de Prazo de Confiança).
- * 4. Monta mensagens altamente persuasivas, amistosas e empáticas.
- * 5. Se houver serviço de e-mail configurado (RESEND_API_KEY ou SMTP), despacha os e-mails reais.
- *    Caso contrário, registra detalhadamente para auditoria e logs.
- */
 export async function POST(req: Request) {
   try {
+    const authorized = await isAuthorizedCronOrAdmin(req);
+    if (!authorized) {
+      return NextResponse.json({ success: false, error: "Não autorizado" }, { status: 401 });
+    }
+
     const supabase = getAdminSupabaseClient();
     if (!supabase) {
       return NextResponse.json(

@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { Header } from "@/components/Header";
 import { ProductGrid } from "@/components/ProductGrid";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
@@ -26,7 +27,9 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://feira-digital-xi.vercel.app").replace(/\/$/, "");
 
 interface BusinessProfilePageProps {
   params: Promise<{
@@ -60,7 +63,7 @@ export async function generateMetadata({
     openGraph: {
       title: `${business.name} | Feira Digital`,
       description,
-      url: `https://feira-digital-xi.vercel.app/${business.slug}`,
+      url: `${SITE_URL}/${business.slug}`,
       images: business.avatar_url ? [{ url: business.avatar_url }] : [],
       type: "website",
     },
@@ -80,19 +83,20 @@ export default async function BusinessProfilePage({
     notFound();
   }
 
-  // Registra visualização de página da vitrine
-  recordStoreView(business.id).catch(() => {});
+  // Registra visualização de página da vitrine via after() (não aborta em serverless)
+  after(async () => {
+    await recordStoreView(business.id).catch(() => {});
+  });
 
   const isOpen = business.is_open !== false;
   const mainWhatsAppUrl = buildWhatsAppLink(business.whatsapp, business.name);
-  const productLimit = business.product_limit || 20;
 
   // Detecção inteligente do Instagram
   const rawInstagram =
     business.instagram ||
     (business.slug.includes(".") ? business.slug : null) ||
     business.bio?.match(/@([a-zA-Z0-9_.]+)/)?.[1] ||
-    (business.slug === "femmijoias.oficial" ? "femmijoias.oficial" : null);
+    null;
 
   const instagramHandle = rawInstagram
     ? rawInstagram.replace(/^@/, "").replace(/\/$/, "")
@@ -130,7 +134,9 @@ export default async function BusinessProfilePage({
     <div className="min-h-screen bg-[#FBFBFA] flex flex-col pb-28 md:pb-16 text-stone-900">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(localBusinessJsonLd).replace(/</g, "\\u003c"),
+        }}
       />
       <Header />
 
@@ -313,7 +319,8 @@ export default async function BusinessProfilePage({
             </div>
 
             <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">
-              {business.products?.length || 0} de {productLimit} itens
+              {business.products?.length || 0}{" "}
+              {(business.products?.length || 0) === 1 ? "item" : "itens"}
             </span>
           </div>
 
@@ -326,6 +333,25 @@ export default async function BusinessProfilePage({
           />
         </section>
       </main>
+
+      <footer className="mt-10 border-t border-stone-200/80 bg-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+          <p>
+            Vitrine hospedada na{" "}
+            <Link href="/" className="font-bold text-stone-800 hover:text-emerald-700">
+              Feira Digital
+            </Link>
+          </p>
+          <div className="flex items-center gap-4">
+            <Link href="/privacidade" className="hover:text-stone-900 transition-colors">
+              Privacidade (LGPD)
+            </Link>
+            <Link href="/termos" className="hover:text-stone-900 transition-colors">
+              Termos de Uso
+            </Link>
+          </div>
+        </div>
+      </footer>
 
       {/* Botão Flutuante Mobile */}
       <WhatsAppButton

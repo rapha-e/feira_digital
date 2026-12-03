@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { Header } from "@/components/Header";
 import { SearchFilter } from "@/components/SearchFilter";
 import { BusinessCard } from "@/components/BusinessCard";
@@ -23,12 +24,23 @@ interface HomePageProps {
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
+
+  // Recupera localização salva no cookie caso não venha expressamente na URL
+  const cookieStore = await cookies();
+  const locCookieRaw = cookieStore.get("feira_user_location")?.value;
+  let cookieLoc: { lat?: number; lng?: number; neighborhood?: string } | null = null;
+  if (locCookieRaw) {
+    try {
+      cookieLoc = JSON.parse(decodeURIComponent(locCookieRaw));
+    } catch {}
+  }
+
   const currentCategory = params.categoria;
-  const currentNeighborhood = params.bairro;
+  const currentNeighborhood = params.bairro || cookieLoc?.neighborhood;
   const currentQuery = params.q;
   const onlyOpen = params.abertos === "1";
-  const userLat = params.lat ? parseFloat(params.lat) : undefined;
-  const userLng = params.lng ? parseFloat(params.lng) : undefined;
+  const userLat = params.lat ? parseFloat(params.lat) : cookieLoc?.lat;
+  const userLng = params.lng ? parseFloat(params.lng) : cookieLoc?.lng;
 
   const [categories, rawBusinesses, sponsors] = await Promise.all([
     getCategories(),

@@ -388,10 +388,21 @@ function DashboardContent() {
     }
   };
 
-  // Upload Avatar
+  // Upload Avatar (com validação MIME/tamanho, compressão WebP e pasta isolada por user.id)
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+    const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    if (!ALLOWED_MIME.includes(file.type)) {
+      setNotification({
+        type: "error",
+        text: "Formato de imagem não permitido. Envie apenas JPG, PNG, WebP ou AVIF.",
+      });
+      return;
+    }
 
     if (!isSupabaseConfigured()) {
       const reader = new FileReader();
@@ -406,19 +417,32 @@ function DashboardContent() {
     setUploadingAvatar(true);
     const supabase = createClient();
     try {
-      const fileExt = file.name.split(".").pop();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sessão expirada. Faça login novamente.");
+
+      const { file: compressedFile } = await compressImage(file, {
+        maxWidth: 800,
+        maxHeight: 800,
+        quality: 0.84,
+      });
+
+      if (compressedFile.size > MAX_BYTES) {
+        throw new Error("A imagem excede o limite máximo de 5 MB mesmo após otimização.");
+      }
+
+      const fileExt = compressedFile.type === "image/webp" ? "webp" : "jpg";
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      const filePath = `${user.id}/avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("vitrine")
-        .upload(filePath, file);
+        .upload(filePath, compressedFile, { contentType: compressedFile.type });
 
       if (uploadError) throw uploadError;
 
       const { data } = supabase.storage.from("vitrine").getPublicUrl(filePath);
       setAvatarUrl(data.publicUrl);
-      setNotification({ type: "success", text: "Foto enviada com sucesso!" });
+      setNotification({ type: "success", text: "Foto otimizada e enviada com sucesso!" });
     } catch (err: unknown) {
       const error = err as Error;
       setNotification({
@@ -771,8 +795,15 @@ function DashboardContent() {
     });
   };
 
-  // Upload Product Image Helper
+  // Upload Product Image Helper (com validação MIME/tamanho, compressão WebP e pasta isolada por user.id)
   const uploadImageFile = async (file: File): Promise<string> => {
+    const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+    const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    if (!ALLOWED_MIME.includes(file.type)) {
+      throw new Error("Formato de imagem não permitido. Envie apenas JPG, PNG, WebP ou AVIF.");
+    }
+
     if (!isSupabaseConfigured()) {
       return new Promise(resolve => {
         const reader = new FileReader();
@@ -782,13 +813,26 @@ function DashboardContent() {
     }
 
     const supabase = createClient();
-    const fileExt = file.name.split(".").pop();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("Sessão expirada. Faça login novamente.");
+
+    const { file: compressedFile } = await compressImage(file, {
+      maxWidth: 1200,
+      maxHeight: 1200,
+      quality: 0.82,
+    });
+
+    if (compressedFile.size > MAX_BYTES) {
+      throw new Error("A imagem excede o limite máximo de 5 MB mesmo após otimização.");
+    }
+
+    const fileExt = compressedFile.type === "image/webp" ? "webp" : "jpg";
     const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-    const filePath = `products/${fileName}`;
+    const filePath = `${user.id}/products/${fileName}`;
 
     const { error: uploadError } = await supabase.storage
       .from("vitrine")
-      .upload(filePath, file);
+      .upload(filePath, compressedFile, { contentType: compressedFile.type });
 
     if (uploadError) throw uploadError;
 
@@ -816,12 +860,8 @@ function DashboardContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          businessId: business?.id || "demo-biz",
+          businessId: business?.id,
           planId: plan.id,
-          planTitle: plan.title,
-          planPrice: plan.price,
-          planDays: plan.days,
-          payerEmail: userEmail || business?.email || "contato@feiradigital.com.br",
           payerName: name || business?.name || "Empreendedor",
         }),
       });
@@ -934,67 +974,6 @@ function DashboardContent() {
       setIsCheckingPayment(false);
     }
   };
-
-  // Ativação de Destaque Patrocinado / Impulsionamento Pix (Fallback / Contingência)
-  const handleActivateBoost = async () => {
-    if (!business || !selectedPlan) return;
-    setIsActivatingBoost(true);
-    try {
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + selectedPlan.days);
-
-      const isDiamond = selectedPlan.id === "diamond_monthly";
-      const isPro = selectedPlan.id === "pro_monthly";
-      const newPlanTier = isDiamond ? "diamond" : isPro ? "pro" : business.plan_tier || "free";
-      const newProductLimit = isDiamond ? 30 : isPro ? 15 : (business.product_limit || 5);
-      const newIsVerified = isDiamond || isPro;
-
-      if (isSupabaseConfigured()) {
-        const supabase = createClient();
-        await supabase
-          .from("businesses")
-          .update({
-            is_featured: true,
-            featured_until: expiresAt.toISOString(),
-            plan_tier: newPlanTier,
-            product_limit: newProductLimit,
-            is_verified: newIsVerified,
-          })
-          .eq("id", business.id);
-
-        await supabase.from("promotions").insert({
-          business_id: business.id,
-          type: selectedPlan.id,
-          amount: selectedPlan.price,
-          status: "active",
-          expires_at: expiresAt.toISOString(),
-          payment_method: "pix",
-        });
-      }
-
-      setBusiness({
-        ...business,
-        is_featured: true,
-        featured_until: expiresAt.toISOString(),
-        plan_tier: newPlanTier,
-        product_limit: newProductLimit,
-        is_verified: newIsVerified,
-      });
-      setIsBoostModalOpen(false);
-      setNotification({
-        type: "success",
-        text: `🎉 Parabéns! Sua vitrine agora está impulsionada no topo com selo DESTAQUE por ${selectedPlan.days} dias!`,
-      });
-    } catch {
-      setNotification({
-        type: "error",
-        text: "Erro ao confirmar impulsionamento.",
-      });
-    } finally {
-      setIsActivatingBoost(false);
-    }
-  };
-
 
   // Standard Product Image Input
   const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2619,11 +2598,11 @@ function DashboardContent() {
 
                     {latitude !== null && longitude !== null ? (
                       <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1.5 bg-emerald-50/80 px-2.5 py-1.5 rounded-lg border border-emerald-200/60">
-                        ✓ Coordenadas ativas (${latitude.toFixed(4)}, ${longitude.toFixed(4)}). Clientes em raio de 5 a 10 km encontrarão você com prioridade!
+                        ✓ Coordenadas ativas ({latitude.toFixed(4)}, {longitude.toFixed(4)}). Clientes em raio de 5 a 10 km encontrarão você com prioridade!
                       </p>
                     ) : (
                       <p className="text-[11px] text-amber-700 font-medium flex items-center gap-1.5 bg-amber-50/80 px-2.5 py-1.5 rounded-lg border border-amber-200/60">
-                        ⚠️ Digite o CEP ou clique em "Usar Meu GPS Atual" para habilitar a busca por proximidade em tempo real.
+                        ⚠️ Digite o CEP ou clique em &ldquo;Usar Meu GPS Atual&rdquo; para habilitar a busca por proximidade em tempo real.
                       </p>
                     )}
                   </div>
@@ -3186,26 +3165,9 @@ function DashboardContent() {
                     )}
                   </button>
 
-                  {/* Opção de Contingência Manual */}
-                  <details className="text-[11px] text-stone-500 pt-1">
-                    <summary className="cursor-pointer hover:text-stone-800 text-center select-none font-medium">
-                      Problemas com o QR Code dinâmico? Clique aqui
-                    </summary>
-                    <div className="mt-2 p-2.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
-                      <p className="text-[10px] text-stone-600">
-                        Chave Aleatória de contingência:{" "}
-                        <code className="font-mono font-bold select-all">9cdcc031-fb3e-4c39-83f3-8bca8b25b61f</code>
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleActivateBoost}
-                        disabled={isActivatingBoost}
-                        className="w-full py-1.5 px-3 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-[11px] cursor-pointer"
-                      >
-                        {isActivatingBoost ? "Ativando..." : "Confirmar Manualmente"}
-                      </button>
-                    </div>
-                  </details>
+                  <p className="text-[11px] text-stone-500 text-center pt-1">
+                    A ativação do plano é automática e segura assim que o Mercado Pago confirmar o Pix.
+                  </p>
                 </div>
               </div>
             )}

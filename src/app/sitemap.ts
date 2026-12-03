@@ -1,10 +1,10 @@
 import { MetadataRoute } from "next";
-import { getBusinesses } from "@/lib/data";
+import { getSitemapBusinesses } from "@/lib/data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://feira-digital-xi.vercel.app";
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://feira-digital-xi.vercel.app").replace(/\/$/, "");
 
   const staticEntries: MetadataRoute.Sitemap = [
     {
@@ -28,26 +28,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
-    const businesses = await getBusinesses();
-    const dynamicEntries: MetadataRoute.Sitemap = businesses.map(b => {
-      let latestDate = b.created_at ? new Date(b.created_at) : new Date();
-      if (b.products && b.products.length > 0) {
-        for (const p of b.products) {
-          if (p.created_at) {
-            const pDate = new Date(p.created_at);
-            if (pDate > latestDate) {
-              latestDate = pDate;
-            }
-          }
-        }
-      }
-      return {
-        url: `${baseUrl}/${b.slug}`,
-        lastModified: latestDate,
-        changeFrequency: "weekly" as const,
-        priority: 0.8,
-      };
-    });
+    const businesses = await getSitemapBusinesses();
+    const dynamicEntries: MetadataRoute.Sitemap = businesses.map(b => ({
+      url: `${baseUrl}/${b.slug}`,
+      lastModified: b.created_at ? new Date(b.created_at) : new Date(),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    }));
 
     return [...staticEntries, ...dynamicEntries];
   } catch (error) {

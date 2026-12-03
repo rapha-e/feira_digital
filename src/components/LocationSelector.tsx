@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   MapPin,
   Navigation,
@@ -23,6 +23,7 @@ import {
 export function LocationSelector() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -118,18 +119,36 @@ export function LocationSelector() {
     }
   };
 
-  // Carrega localização salva no localStorage ao iniciar
+  // Carrega localização salva no localStorage ao iniciar e sincroniza com cookie e URL
   useEffect(() => {
     try {
       const saved = localStorage.getItem("feira_user_location");
       if (saved) {
         const parsed = JSON.parse(saved) as UserLocation;
         setUserLocation(parsed);
+
+        // Sincroniza cookie para requisições SSR
+        document.cookie = `feira_user_location=${encodeURIComponent(JSON.stringify(parsed))}; path=/; max-age=31536000; SameSite=Lax`;
+
+        // Se estiver na Home e a URL ainda não possuir filtros de localização, aplica automaticamente a região salva
+        const currentBairro = searchParams.get("bairro");
+        const currentLat = searchParams.get("lat");
+        if (pathname === "/" && !currentBairro && !currentLat) {
+          const params = new URLSearchParams(searchParams.toString());
+          if (parsed.lat !== undefined && parsed.lng !== undefined) {
+            params.set("lat", parsed.lat.toString());
+            params.set("lng", parsed.lng.toString());
+          }
+          if (parsed.neighborhood) {
+            params.set("bairro", parsed.neighborhood);
+          }
+          router.replace(`/?${params.toString()}`);
+        }
       }
     } catch {
       // Ignora erro de storage
     }
-  }, []);
+  }, [pathname, router, searchParams]);
 
   const saveAndApplyLocation = (loc: UserLocation | null) => {
     if (loc) {
@@ -143,6 +162,7 @@ export function LocationSelector() {
       }
 
       localStorage.setItem("feira_user_location", JSON.stringify(loc));
+      document.cookie = `feira_user_location=${encodeURIComponent(JSON.stringify(loc))}; path=/; max-age=31536000; SameSite=Lax`;
       setUserLocation(loc);
 
       // Atualiza URL com query params se estiver na home para filtrar/ordenar
@@ -157,12 +177,15 @@ export function LocationSelector() {
 
       if (loc.neighborhood) {
         params.set("bairro", loc.neighborhood);
+      } else {
+        params.delete("bairro");
       }
 
       router.push(`/?${params.toString()}`);
       window.dispatchEvent(new CustomEvent("feira_location_changed", { detail: loc }));
     } else {
       localStorage.removeItem("feira_user_location");
+      document.cookie = "feira_user_location=; path=/; max-age=0; SameSite=Lax";
       setUserLocation(null);
       const params = new URLSearchParams(searchParams.toString());
       params.delete("lat");

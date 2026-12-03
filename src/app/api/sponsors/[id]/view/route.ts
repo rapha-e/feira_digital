@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { recordSponsorView } from "@/lib/data";
 
 export async function POST(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  recordSponsorView(id).catch(() => {});
+  after(async () => {
+    await recordSponsorView(id).catch(() => {});
+  });
   return NextResponse.json({ success: true });
 }

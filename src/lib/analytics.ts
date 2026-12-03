@@ -5,9 +5,9 @@
 
 declare global {
   interface Window {
-    dataLayer?: any[];
-    gtag?: (...args: any[]) => void;
-    fbq?: (...args: any[]) => void;
+    dataLayer?: Array<Record<string, unknown>>;
+    gtag?: (...args: unknown[]) => void;
+    fbq?: (...args: unknown[]) => void;
   }
 }
 
@@ -20,7 +20,7 @@ export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "";
  */
 export function trackEvent(
   eventName: string,
-  eventParams: Record<string, any> = {}
+  eventParams: Record<string, unknown> = {}
 ) {
   if (typeof window === "undefined") return;
 

@@ -44,7 +44,7 @@ export function BusinessCard({ business, isPriority = false }: BusinessCardProps
               src={business.avatar_url}
               alt={business.name}
               fill
-              priority={isPriority}
+              loading={isPriority ? "eager" : "lazy"}
               className="object-cover group-hover:scale-105 transition-transform duration-500"
               sizes="72px"
             />

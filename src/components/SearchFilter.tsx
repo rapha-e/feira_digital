@@ -13,8 +13,10 @@ import {
   Wrench,
   Shirt,
   Heart,
+  Loader2,
 } from "lucide-react";
 import { Category } from "@/types";
+import { resolveDfRegionCoordinates } from "@/lib/geo";
 
 interface SearchFilterProps {
   categories: Category[];
@@ -61,6 +63,30 @@ export function SearchFilter({
   const [neighborhood, setNeighborhood] = React.useState(currentNeighborhood || "");
   const [isPending, startTransition] = React.useTransition();
 
+  // Sincroniza os estados locais caso as props mudem (via URL ou cookie)
+  React.useEffect(() => {
+    setNeighborhood(currentNeighborhood || "");
+  }, [currentNeighborhood]);
+
+  React.useEffect(() => {
+    setQuery(currentQuery || "");
+  }, [currentQuery]);
+
+  // Escuta alteração em tempo real disparada pelo Seletor de Região no Header
+  React.useEffect(() => {
+    const handleLocationChange = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const loc = customEvent.detail;
+      if (loc?.neighborhood) {
+        setNeighborhood(loc.neighborhood);
+      } else if (!loc) {
+        setNeighborhood("");
+      }
+    };
+    window.addEventListener("feira_location_changed", handleLocationChange);
+    return () => window.removeEventListener("feira_location_changed", handleLocationChange);
+  }, []);
+
   const handleFilter = (options?: { catSlug?: string; toggleOnlyOpen?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
 
@@ -86,10 +112,48 @@ export function SearchFilter({
       params.delete("q");
     }
 
-    if (neighborhood.trim()) {
-      params.set("bairro", neighborhood.trim());
+    // Gerenciamento de Região / Bairro:
+    if (options !== undefined) {
+      // Ao mudar de categoria ou alternar 'abertos', NUNCA remove a região selecionada!
+      if (!params.has("bairro")) {
+        if (neighborhood.trim()) {
+          params.set("bairro", neighborhood.trim());
+        } else {
+          try {
+            const saved = localStorage.getItem("feira_user_location");
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (parsed.neighborhood) params.set("bairro", parsed.neighborhood);
+              if (parsed.lat !== undefined && parsed.lng !== undefined) {
+                params.set("lat", parsed.lat.toString());
+                params.set("lng", parsed.lng.toString());
+              }
+            }
+          } catch {}
+        }
+      }
+      // Se tiver bairro mas não tiver lat/lng no params, tenta resolver coordenadas
+      if (params.has("bairro") && (!params.has("lat") || !params.has("lng"))) {
+        const resolved = resolveDfRegionCoordinates(params.get("bairro")!);
+        if (resolved) {
+          params.set("lat", resolved.lat.toString());
+          params.set("lng", resolved.lng.toString());
+        }
+      }
     } else {
-      params.delete("bairro");
+      // Submissão explícita do formulário (clique em "Filtrar"):
+      if (neighborhood.trim()) {
+        params.set("bairro", neighborhood.trim());
+        const resolved = resolveDfRegionCoordinates(neighborhood.trim());
+        if (resolved) {
+          params.set("lat", resolved.lat.toString());
+          params.set("lng", resolved.lng.toString());
+        }
+      } else {
+        params.delete("bairro");
+        params.delete("lat");
+        params.delete("lng");
+      }
     }
 
     startTransition(() => {
@@ -99,9 +163,29 @@ export function SearchFilter({
 
   const clearFilters = () => {
     setQuery("");
-    setNeighborhood("");
+    const params = new URLSearchParams();
+    let userLocNeighborhood = "";
+
+    try {
+      const saved = localStorage.getItem("feira_user_location");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.neighborhood) {
+          userLocNeighborhood = parsed.neighborhood;
+          params.set("bairro", parsed.neighborhood);
+        }
+        if (parsed.lat !== undefined && parsed.lng !== undefined) {
+          params.set("lat", parsed.lat.toString());
+          params.set("lng", parsed.lng.toString());
+        }
+      }
+    } catch {}
+
+    setNeighborhood(userLocNeighborhood);
+
     startTransition(() => {
-      router.push("/");
+      const qs = params.toString();
+      router.push(qs ? `/?${qs}` : "/");
     });
   };
 
@@ -155,9 +239,17 @@ export function SearchFilter({
 
         <button
           type="submit"
-          className="py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] shadow-xs cursor-pointer shrink-0"
+          disabled={isPending}
+          className="py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-70 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] shadow-xs cursor-pointer shrink-0 inline-flex items-center justify-center gap-2"
         >
-          Filtrar
+          {isPending ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <span>Filtrando...</span>
+            </>
+          ) : (
+            <span>Filtrar</span>
+          )}
         </button>
 
         {hasActiveFilters && (
@@ -176,9 +268,12 @@ export function SearchFilter({
 
       {/* Category Pills & Status Filter: Todas as modalidades visíveis */}
       <div
-        className="flex flex-wrap items-center gap-2 pt-1 border-t border-stone-100"
+        className={`flex flex-wrap items-center gap-2 pt-1 border-t border-stone-100 transition-opacity ${
+          isPending ? "opacity-60 pointer-events-none" : ""
+        }`}
         role="toolbar"
         aria-label="Filtros de categorias e disponibilidade"
+        aria-busy={isPending}
       >
         {/* Toggle Abertos Agora */}
         <button
