@@ -20,6 +20,7 @@ import { Business, BusinessWithProducts, Category, Product } from "@/types";
 import { formatDisplayPhone } from "@/lib/whatsapp";
 import { AdminSponsorsTab } from "@/components/AdminSponsorsTab";
 import { AdminSubscriptionsTab } from "@/components/AdminSubscriptionsTab";
+import { AdminPlansTab } from "@/components/AdminPlansTab";
 import { getBusinessSubscriptionInfo } from "@/lib/subscription";
 import {
   ShieldCheck,
@@ -60,7 +61,7 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState("");
 
   const [activeTab, setActiveTab] = useState<
-    "overview" | "businesses" | "products" | "categories" | "invites" | "metrics" | "sponsors" | "system" | "subscriptions"
+    "overview" | "plans" | "businesses" | "products" | "categories" | "invites" | "metrics" | "sponsors" | "system" | "subscriptions"
   >("overview");
 
   const [loading, setLoading] = useState(false);
@@ -816,6 +817,17 @@ export default function AdminPage() {
             }`}
           >
             📊 Visão Geral
+          </button>
+
+          <button
+            onClick={() => setActiveTab("plans")}
+            className={`py-2 px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "plans"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "text-stone-300 hover:bg-stone-800 hover:text-white"
+            }`}
+          >
+            💎 Planos &amp; Selos
           </button>
 
           <button
@@ -1747,6 +1759,13 @@ export default function AdminPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === "plans" && (
+          <AdminPlansTab
+            businesses={businesses}
+            onEditBusiness={openEditBusiness}
+          />
         )}
 
         {activeTab === "system" && (
