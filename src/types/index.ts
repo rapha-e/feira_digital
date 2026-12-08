@@ -60,6 +60,8 @@ export interface Product {
   title: string;
   description: string | null;
   price: number;
+  original_price?: number | null;
+  is_available?: boolean;
   image_url: string | null;
   section?: string | null;
   custom_whatsapp_message?: string | null;

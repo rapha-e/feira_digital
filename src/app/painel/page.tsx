@@ -128,6 +128,8 @@ function DashboardContent() {
   const [productTitle, setProductTitle] = useState("");
   const [productDescription, setProductDescription] = useState("");
   const [productSection, setProductSection] = useState("");
+  const [productOriginalPrice, setProductOriginalPrice] = useState("");
+  const [productIsAvailable, setProductIsAvailable] = useState(true);
   const [productPrice, setProductPrice] = useState("");
   const [productImageUrl, setProductImageUrl] = useState("");
   const [customWhatsAppMessage, setCustomWhatsAppMessage] = useState("");
@@ -1012,6 +1014,8 @@ function DashboardContent() {
     setProductDescription("");
     setProductSection("");
     setProductPrice("");
+    setProductOriginalPrice("");
+    setProductIsAvailable(true);
     setProductImageUrl("");
     setCustomWhatsAppMessage("");
     setIsProductModalOpen(true);
@@ -1023,9 +1027,54 @@ function DashboardContent() {
     setProductDescription(product.description || "");
     setProductSection(product.section || "");
     setProductPrice(product.price.toString());
+    setProductOriginalPrice(product.original_price ? product.original_price.toString() : "");
+    setProductIsAvailable(product.is_available !== false);
     setProductImageUrl(product.image_url || "");
     setCustomWhatsAppMessage(product.custom_whatsapp_message || "");
     setIsProductModalOpen(true);
+  };
+
+  // Toggle rápido 1-clique: Disponível / Esgotado
+  const handleToggleProductAvailability = async (product: Product) => {
+    const nextAvailable = product.is_available === false;
+    setProducts(prev =>
+      prev.map(p => (p.id === product.id ? { ...p, is_available: nextAvailable } : p))
+    );
+
+    if (!isSupabaseConfigured()) {
+      setNotification({
+        type: "success",
+        text: nextAvailable
+          ? `"${product.title}" marcado como Disponível!`
+          : `"${product.title}" pausado como Esgotado.`,
+      });
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("products")
+        .update({ is_available: nextAvailable })
+        .eq("id", product.id);
+      if (error) throw error;
+      setNotification({
+        type: "success",
+        text: nextAvailable
+          ? `"${product.title}" disponível novamente no catálogo!`
+          : `"${product.title}" marcado como Esgotado.`,
+      });
+    } catch (err: unknown) {
+      // Reverte em caso de erro
+      setProducts(prev =>
+        prev.map(p => (p.id === product.id ? { ...p, is_available: !nextAvailable } : p))
+      );
+      const error = err as Error;
+      setNotification({
+        type: "error",
+        text: error.message || "Erro ao atualizar disponibilidade do produto.",
+      });
+    }
   };
 
   // Save Standard Product
@@ -1045,6 +1094,14 @@ function DashboardContent() {
       return;
     }
 
+    const parsedOriginal = productOriginalPrice.trim()
+      ? parseFloat(productOriginalPrice.replace(",", "."))
+      : null;
+    const originalPriceNum =
+      parsedOriginal !== null && !isNaN(parsedOriginal) && parsedOriginal > priceNum
+        ? parsedOriginal
+        : null;
+
     const maxLimit = business.product_limit || 15;
 
     if (!isSupabaseConfigured()) {
@@ -1057,6 +1114,8 @@ function DashboardContent() {
                 description: productDescription.trim(),
                 section: productSection.trim() || null,
                 price: priceNum,
+                original_price: originalPriceNum,
+                is_available: productIsAvailable,
                 image_url: productImageUrl || null,
                 custom_whatsapp_message: customWhatsAppMessage.trim() || null,
               }
@@ -1081,6 +1140,8 @@ function DashboardContent() {
           description: productDescription.trim(),
           section: productSection.trim() || null,
           price: priceNum,
+          original_price: originalPriceNum,
+          is_available: productIsAvailable,
           image_url: productImageUrl || null,
           custom_whatsapp_message: customWhatsAppMessage.trim() || null,
           created_at: new Date().toISOString(),
@@ -1107,6 +1168,8 @@ function DashboardContent() {
               description: productDescription.trim(),
               section: productSection.trim() || null,
               price: priceNum,
+              original_price: originalPriceNum,
+              is_available: productIsAvailable,
               image_url: productImageUrl || null,
               custom_whatsapp_message: customWhatsAppMessage.trim() || null,
             })
@@ -1123,6 +1186,8 @@ function DashboardContent() {
                     description: productDescription.trim(),
                     section: productSection.trim() || null,
                     price: priceNum,
+                    original_price: originalPriceNum,
+                    is_available: productIsAvailable,
                     image_url: productImageUrl || null,
                     custom_whatsapp_message: customWhatsAppMessage.trim() || null,
                   }
@@ -1139,6 +1204,8 @@ function DashboardContent() {
               description: productDescription.trim(),
               section: productSection.trim() || null,
               price: priceNum,
+              original_price: originalPriceNum,
+              is_available: productIsAvailable,
               image_url: productImageUrl || null,
               custom_whatsapp_message: customWhatsAppMessage.trim() || null,
             })
@@ -2920,15 +2987,37 @@ function DashboardContent() {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-stone-900 truncate">
-                        {product.title}
-                      </h4>
-                      <span className="text-xs sm:text-sm font-extrabold text-emerald-600 block">
-                        {new Intl.NumberFormat("pt-BR", {
-                          style: "currency",
-                          currency: "BRL",
-                        }).format(product.price)}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs sm:text-sm font-bold text-stone-900 truncate">
+                          {product.title}
+                        </h4>
+                        {product.is_available === false && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                            Esgotado
+                          </span>
+                        )}
+                        {product.section && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">
+                            {product.section}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xs sm:text-sm font-extrabold text-emerald-600">
+                          {new Intl.NumberFormat("pt-BR", {
+                            style: "currency",
+                            currency: "BRL",
+                          }).format(product.price)}
+                        </span>
+                        {product.original_price && product.original_price > product.price && (
+                          <span className="text-[11px] text-stone-400 line-through">
+                            {new Intl.NumberFormat("pt-BR", {
+                              style: "currency",
+                              currency: "BRL",
+                            }).format(product.original_price)}
+                          </span>
+                        )}
+                      </div>
                       {product.custom_whatsapp_message && (
                         <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded font-medium inline-block truncate max-w-full">
                           Mensagem personalizada ativa
@@ -2937,6 +3026,22 @@ function DashboardContent() {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleProductAvailability(product)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                          product.is_available === false
+                            ? "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                        }`}
+                        title={
+                          product.is_available === false
+                            ? "Clique para marcar como disponível novamente"
+                            : "Clique para pausar como esgotado"
+                        }
+                      >
+                        {product.is_available === false ? "Esgotado" : "Ativo"}
+                      </button>
                       <button
                         onClick={() => openEditProductModal(product)}
                         className="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
@@ -3360,6 +3465,35 @@ function DashboardContent() {
                   placeholder="Ex: 45.00"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Preço Original / &ldquo;De&rdquo; (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={productOriginalPrice}
+                    onChange={e => setProductOriginalPrice(e.target.value)}
+                    placeholder="Ex: 60.00 (mostra % OFF)"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="flex flex-col justify-end">
+                  <label className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer">
+                    <span className="text-xs font-semibold text-stone-700">
+                      {productIsAvailable ? "Produto Disponível" : "Produto Esgotado"}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={productIsAvailable}
+                      onChange={e => setProductIsAvailable(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div>
