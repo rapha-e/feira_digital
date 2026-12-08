@@ -54,6 +54,7 @@ export function StoreCatalogClient({
   acceptsCard = false,
 }: StoreCatalogClientProps) {
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeSection, setActiveSection] = useState<string>("Todas");
   const [cart, setCart] = useState<Record<string, CartEntry>>({});
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -78,15 +79,32 @@ export function StoreCatalogClient({
     };
   }, [isCartOpen]);
 
+  // Extrai seções únicas cadastradas pelo lojista
+  const sections = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      const sec = p.section?.trim();
+      if (sec) {
+        counts.set(sec, (counts.get(sec) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      p =>
+    return products.filter(p => {
+      if (activeSection !== "Todas") {
+        if ((p.section?.trim() || "") !== activeSection) return false;
+      }
+      if (!q) return true;
+      return (
         (p.title || "").toLowerCase().includes(q) ||
-        (p.description || "").toLowerCase().includes(q)
-    );
-  }, [products, searchTerm]);
+        (p.description || "").toLowerCase().includes(q) ||
+        (p.section || "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, searchTerm, activeSection]);
 
   const cartItems = useMemo(() => Object.values(cart), [cart]);
   const totalItems = useMemo(
@@ -222,6 +240,49 @@ export function StoreCatalogClient({
             </div>
           )}
         </div>
+
+        {/* Abas de Seções / Categorias Internas da Loja (aparece automaticamente quando há seções) */}
+        {sections.length > 0 && (
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+            role="tablist"
+            aria-label="Seções do catálogo"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === "Todas"}
+              onClick={() => setActiveSection("Todas")}
+              className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeSection === "Todas"
+                  ? "bg-stone-900 text-white shadow-2xs"
+                  : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+              }`}
+            >
+              Todas ({products.length})
+            </button>
+
+            {sections.map(sec => {
+              const isSelected = activeSection === sec.name;
+              return (
+                <button
+                  key={sec.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveSection(sec.name)}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "bg-white text-stone-700 border border-stone-200 hover:border-emerald-300 hover:bg-stone-50"
+                  }`}
+                >
+                  {sec.name} ({sec.count})
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Grid de Produtos */}
         {filteredProducts.length === 0 ? (

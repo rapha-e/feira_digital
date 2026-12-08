@@ -127,6 +127,7 @@ function DashboardContent() {
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productTitle, setProductTitle] = useState("");
   const [productDescription, setProductDescription] = useState("");
+  const [productSection, setProductSection] = useState("");
   const [productPrice, setProductPrice] = useState("");
   const [productImageUrl, setProductImageUrl] = useState("");
   const [customWhatsAppMessage, setCustomWhatsAppMessage] = useState("");
@@ -1009,6 +1010,7 @@ function DashboardContent() {
     setEditingProductId(null);
     setProductTitle("");
     setProductDescription("");
+    setProductSection("");
     setProductPrice("");
     setProductImageUrl("");
     setCustomWhatsAppMessage("");
@@ -1019,6 +1021,7 @@ function DashboardContent() {
     setEditingProductId(product.id);
     setProductTitle(product.title);
     setProductDescription(product.description || "");
+    setProductSection(product.section || "");
     setProductPrice(product.price.toString());
     setProductImageUrl(product.image_url || "");
     setCustomWhatsAppMessage(product.custom_whatsapp_message || "");
@@ -1052,6 +1055,7 @@ function DashboardContent() {
                 ...p,
                 title: productTitle.trim(),
                 description: productDescription.trim(),
+                section: productSection.trim() || null,
                 price: priceNum,
                 image_url: productImageUrl || null,
                 custom_whatsapp_message: customWhatsAppMessage.trim() || null,
@@ -1075,6 +1079,7 @@ function DashboardContent() {
           business_id: business.id,
           title: productTitle.trim(),
           description: productDescription.trim(),
+          section: productSection.trim() || null,
           price: priceNum,
           image_url: productImageUrl || null,
           custom_whatsapp_message: customWhatsAppMessage.trim() || null,
@@ -1100,6 +1105,7 @@ function DashboardContent() {
             .update({
               title: productTitle.trim(),
               description: productDescription.trim(),
+              section: productSection.trim() || null,
               price: priceNum,
               image_url: productImageUrl || null,
               custom_whatsapp_message: customWhatsAppMessage.trim() || null,
@@ -1115,6 +1121,7 @@ function DashboardContent() {
                     ...p,
                     title: productTitle.trim(),
                     description: productDescription.trim(),
+                    section: productSection.trim() || null,
                     price: priceNum,
                     image_url: productImageUrl || null,
                     custom_whatsapp_message: customWhatsAppMessage.trim() || null,
@@ -1130,6 +1137,7 @@ function DashboardContent() {
               business_id: business.id,
               title: productTitle.trim(),
               description: productDescription.trim(),
+              section: productSection.trim() || null,
               price: priceNum,
               image_url: productImageUrl || null,
               custom_whatsapp_message: customWhatsAppMessage.trim() || null,
@@ -1729,6 +1737,60 @@ function DashboardContent() {
             slug={business.slug}
             productsCount={products.length}
           />
+        )}
+
+        {/* Guia Rápido Single-Player (2 minutos até o 1º link na bio) */}
+        {(!business?.slug || products.length === 0) && (
+          <section className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200/80 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-stone-900">
+                  Coloque seu catálogo no ar em 2 minutos
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Preencha apenas o essencial agora. CNPJ, CEP detalhado e coordenadas GPS são opcionais.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Passo {business?.slug ? "2 de 3" : "1 de 3"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div
+                className={`p-3 rounded-xl border ${
+                  business?.slug
+                    ? "bg-emerald-50/60 border-emerald-200 text-emerald-900"
+                    : "bg-stone-50 border-stone-200 text-stone-800"
+                }`}
+              >
+                <span className="font-extrabold block">
+                  {business?.slug ? "✓ 1. Loja criada" : "1. Nome + WhatsApp"}
+                </span>
+                <span className="text-[11px] opacity-80">
+                  Defina nome, link e WhatsApp abaixo.
+                </span>
+              </div>
+              <div
+                className={`p-3 rounded-xl border ${
+                  products.length > 0
+                    ? "bg-emerald-50/60 border-emerald-200 text-emerald-900"
+                    : "bg-stone-50 border-stone-200 text-stone-800"
+                }`}
+              >
+                <span className="font-extrabold block">2. Adicione seu 1º produto</span>
+                <span className="text-[11px] opacity-80">
+                  Foto, nome, preço e seção (opcional).
+                </span>
+              </div>
+              <div className="p-3 rounded-xl border bg-stone-50 border-stone-200 text-stone-800">
+                <span className="font-extrabold block">3. Cole o link na Bio</span>
+                <span className="text-[11px] opacity-80">
+                  Copie no Kit de Divulgação e venda!
+                </span>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* Demo Mode Notice */}
@@ -3298,6 +3360,38 @@ function DashboardContent() {
                   placeholder="Ex: 45.00"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Seção / Categoria no Catálogo (Opcional)
+                </label>
+                <input
+                  type="text"
+                  list="product-section-suggestions"
+                  value={productSection}
+                  onChange={e => setProductSection(e.target.value)}
+                  placeholder="Ex: Destaques, Brincos, Bolos, Bebidas, Combos..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+                <datalist id="product-section-suggestions">
+                  {Array.from(
+                    new Set([
+                      ...products.map(p => p.section?.trim()).filter(Boolean) as string[],
+                      "Destaques",
+                      "Mais Vendidos",
+                      "Novidades",
+                      "Promoções",
+                      "Combos",
+                      "Bebidas",
+                    ])
+                  ).map(sec => (
+                    <option key={sec} value={sec} />
+                  ))}
+                </datalist>
+                <span className="text-[10px] text-stone-400 mt-1 block">
+                  Cria abas clicáveis automaticamente dentro do seu catálogo para facilitar a navegação.
+                </span>
               </div>
 
               <div>

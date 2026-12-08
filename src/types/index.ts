@@ -61,6 +61,7 @@ export interface Product {
   description: string | null;
   price: number;
   image_url: string | null;
+  section?: string | null;
   custom_whatsapp_message?: string | null;
   created_at?: string;
 }
