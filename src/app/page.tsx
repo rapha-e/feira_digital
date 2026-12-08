@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Header } from "@/components/Header";
+import { LandingSinglePlayer } from "@/components/LandingSinglePlayer";
 import { SearchFilter } from "@/components/SearchFilter";
 import { BusinessCard } from "@/components/BusinessCard";
 import { SponsorBanner } from "@/components/SponsorBanner";
@@ -57,6 +58,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     lng: userLng,
     neighborhood: currentNeighborhood,
   });
+
+  // Modo Fase 1 (Single-Player): enquanto houver menos de 10 lojas reais cadastradas
+  // (e sem filtros de busca ativos), a Home atua como Landing Page profissional de aquisição
+  // exibindo as lojas já cadastradas como exemplos reais. Ao atingir 10+ lojas, vira Marketplace automaticamente.
+  const hasSearchFilter = Boolean(currentCategory || currentQuery || onlyOpen);
+  if (!hasSearchFilter && businesses.length < 10) {
+    return <LandingSinglePlayer sampleStores={businesses} />;
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 flex flex-col">
