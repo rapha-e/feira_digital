@@ -54,6 +54,8 @@ import { fetchCnpjData, formatCnpj, mapCnaeToCategory } from "@/lib/cnpj";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
 import { LiveStorePreview } from "@/components/LiveStorePreview";
 import { StoreShareKit } from "@/components/StoreShareKit";
+import { StoryCardGenerator } from "@/components/StoryCardGenerator";
+import { STORE_THEME_LIST } from "@/lib/theme";
 import {
   FileText,
   Smartphone,
@@ -130,6 +132,10 @@ function DashboardContent() {
   const [productSection, setProductSection] = useState("");
   const [productOriginalPrice, setProductOriginalPrice] = useState("");
   const [productIsAvailable, setProductIsAvailable] = useState(true);
+  const [themeColor, setThemeColor] = useState("emerald");
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [storyProduct, setStoryProduct] = useState<Product | null>(null);
   const [productPrice, setProductPrice] = useState("");
   const [productImageUrl, setProductImageUrl] = useState("");
   const [customWhatsAppMessage, setCustomWhatsAppMessage] = useState("");
@@ -277,6 +283,8 @@ function DashboardContent() {
         setWhatsapp(b.whatsapp || "");
         setBio(b.bio || "");
         setAvatarUrl(b.avatar_url || "");
+        setBannerUrl(b.banner_url || "");
+        setThemeColor(b.theme_color || "emerald");
         setIsOpen(b.is_open !== false);
         setFreeDelivery(Boolean(b.free_delivery));
         setStorePickup(b.store_pickup !== false);
@@ -455,6 +463,72 @@ function DashboardContent() {
       });
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  // Upload Banner / Capa da Vitrine (A4)
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+    const MAX_BYTES = 5 * 1024 * 1024;
+
+    if (!ALLOWED_MIME.includes(file.type)) {
+      setNotification({
+        type: "error",
+        text: "Formato de capa não permitido. Envie apenas JPG, PNG, WebP ou AVIF.",
+      });
+      return;
+    }
+
+    if (!isSupabaseConfigured()) {
+      const reader = new FileReader();
+      reader.onload = event => {
+        setBannerUrl(event.target?.result as string);
+        setNotification({ type: "success", text: "Capa atualizada (Modo Demonstração)!" });
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    setUploadingBanner(true);
+    const supabase = createClient();
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sessão expirada. Faça login novamente.");
+
+      const { file: compressedFile } = await compressImage(file, {
+        maxWidth: 1400,
+        maxHeight: 600,
+        quality: 0.84,
+      });
+
+      if (compressedFile.size > MAX_BYTES) {
+        throw new Error("A imagem de capa excede o limite de 5 MB.");
+      }
+
+      const fileExt = compressedFile.type === "image/webp" ? "webp" : "jpg";
+      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+      const filePath = `${user.id}/banners/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("vitrine")
+        .upload(filePath, compressedFile, { contentType: compressedFile.type });
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage.from("vitrine").getPublicUrl(filePath);
+      setBannerUrl(data.publicUrl);
+      setNotification({ type: "success", text: "Capa otimizada e enviada! Clique em Salvar Perfil para publicar." });
+    } catch (err: unknown) {
+      const error = err as Error;
+      setNotification({
+        type: "error",
+        text: `Erro ao enviar capa: ${error.message}`,
+      });
+    } finally {
+      setUploadingBanner(false);
     }
   };
 
@@ -691,6 +765,8 @@ function DashboardContent() {
         whatsapp: formattedPhone,
         bio: bio.trim(),
         avatar_url: avatarUrl || null,
+        banner_url: bannerUrl || null,
+        theme_color: themeColor || "emerald",
         is_open: isOpen,
         free_delivery: freeDelivery,
         store_pickup: storePickup,
@@ -740,6 +816,8 @@ function DashboardContent() {
           whatsapp: formattedPhone,
           bio: bio.trim(),
           avatar_url: avatarUrl || null,
+          banner_url: bannerUrl || null,
+          theme_color: themeColor || "emerald",
           is_open: isOpen,
           free_delivery: freeDelivery,
           store_pickup: storePickup,
@@ -2457,6 +2535,82 @@ function DashboardContent() {
                     </div>
                   </div>
 
+                  {/* Personalização Visual da Vitrine: Cor da Marca + Banner de Capa (A4) */}
+                  <div className="p-3.5 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-3.5">
+                    <div>
+                      <span className="block text-xs font-bold text-stone-800 mb-2">
+                        Cor da Marca na Vitrine
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {STORE_THEME_LIST.map(theme => {
+                          const selected = themeColor === theme.key;
+                          return (
+                            <button
+                              key={theme.key}
+                              type="button"
+                              onClick={() => setThemeColor(theme.key)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                selected
+                                  ? "bg-white border-stone-900 text-stone-900 shadow-2xs ring-2 ring-stone-900/10"
+                                  : "bg-white/70 border-stone-200 text-stone-600 hover:bg-white"
+                              }`}
+                            >
+                              <span className={`w-3.5 h-3.5 rounded-full ${theme.swatch} shrink-0`} />
+                              <span>{theme.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-200/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-stone-800">
+                          Foto de Capa / Banner (Opcional)
+                        </span>
+                        {bannerUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setBannerUrl("")}
+                            className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                          >
+                            Remover capa
+                          </button>
+                        )}
+                      </div>
+
+                      {bannerUrl && (
+                        <div className="relative w-full h-24 rounded-xl overflow-hidden border border-stone-200 bg-stone-200">
+                          <Image
+                            src={bannerUrl}
+                            alt="Prévia da capa da vitrine"
+                            fill
+                            className="object-cover"
+                            sizes="480px"
+                          />
+                        </div>
+                      )}
+
+                      <label className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl border border-stone-200 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>
+                          {uploadingBanner
+                            ? "Enviando capa..."
+                            : bannerUrl
+                            ? "Trocar Foto de Capa"
+                            : "Enviar Foto de Capa (1200×400)"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleBannerUpload}
+                          disabled={uploadingBanner}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
                   {/* E-mail Cadastrado da Conta de Acesso */}
                   <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -3026,6 +3180,16 @@ function DashboardContent() {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {business?.slug && (
+                        <button
+                          type="button"
+                          onClick={() => setStoryProduct(product)}
+                          className="px-2 py-1 rounded-lg text-[10px] font-bold border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer"
+                          title="Gerar arte 9:16 pronta para postar nos Stories"
+                        >
+                          Story
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleToggleProductAvailability(product)}
@@ -3350,6 +3514,17 @@ function DashboardContent() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Modal Gerador de Arte 9:16 para Stories (B1) */}
+      {storyProduct && business?.slug && (
+        <StoryCardGenerator
+          product={storyProduct}
+          businessName={business.name}
+          slug={business.slug}
+          themeColor={themeColor}
+          onClose={() => setStoryProduct(null)}
+        />
       )}
 
       {/* Modal: Prévia da Vitrine ao Vivo no Celular */}

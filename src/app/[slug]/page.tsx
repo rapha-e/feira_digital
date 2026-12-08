@@ -10,6 +10,7 @@ import { FormattedBio } from "@/components/FormattedBio";
 import { InstagramIcon } from "@/components/InstagramIcon";
 import { getBusinessBySlug, recordStoreView } from "@/lib/data";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { getStoreTheme } from "@/lib/theme";
 import {
   MapPin,
   Store,
@@ -85,6 +86,7 @@ export default async function BusinessProfilePage({
 
   const isOpen = business.is_open !== false;
   const mainWhatsAppUrl = buildWhatsAppLink(business.whatsapp, business.name);
+  const storeTheme = getStoreTheme(business.theme_color);
 
   // Detecção inteligente do Instagram
   const rawInstagram =
@@ -141,14 +143,32 @@ export default async function BusinessProfilePage({
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5">
-        {/* ================= HERO CARD LIMPO & EQUILIBRADO ================= */}
+        {/* ================= HERO CARD LIMPO & PERSONALIZADO (A4) ================= */}
         <section
-          className={`bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border transition-all duration-200 ${
+          className={`bg-white rounded-2xl sm:rounded-3xl overflow-hidden border transition-all duration-200 ${
             business.is_featured
               ? "border-amber-300 shadow-md ring-1 ring-amber-300/40"
-              : "border-stone-200 shadow-xs"
+              : `border-stone-200 shadow-xs ring-1 ${storeTheme.ringColor}`
           }`}
         >
+          {/* Banner de Capa da Loja ou Faixa na Cor da Marca */}
+          {business.banner_url ? (
+            <div className="relative w-full h-32 sm:h-44 bg-stone-900">
+              <Image
+                src={business.banner_url}
+                alt={`Capa de ${business.name}`}
+                fill
+                className="object-cover"
+                priority
+                sizes="(max-width: 768px) 100vw, 1152px"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+            </div>
+          ) : (
+            <div className={`w-full h-3 sm:h-3.5 bg-gradient-to-r ${storeTheme.bannerBg}`} />
+          )}
+
+          <div className="p-5 sm:p-6">
           {/* Linha Superior de Badges & Status */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-stone-100">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -291,6 +311,7 @@ export default async function BusinessProfilePage({
                 <span>Aceita Cartão</span>
               </span>
             )}
+          </div>
           </div>
         </section>
 

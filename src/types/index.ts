@@ -25,6 +25,8 @@ export interface Business {
   email?: string | null;
   instagram?: string | null;
   avatar_url: string | null;
+  banner_url?: string | null;
+  theme_color?: string | null;
   bio: string | null;
   is_open?: boolean;
   free_delivery?: boolean;
