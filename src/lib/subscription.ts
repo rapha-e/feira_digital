@@ -10,7 +10,7 @@ import { isSupabaseConfigured } from "./supabase/config";
 export const PLAN_LIMITS = {
   free: {
     title: "Plano Grátis",
-    productLimit: 5,
+    productLimit: 15,
     hasFeatured: false,
     hasVerifiedBadge: false,
     allCities: false,
@@ -19,7 +19,7 @@ export const PLAN_LIMITS = {
   },
   turbo_3_days: {
     title: "Turbo Fim de Semana (3 Dias)",
-    productLimit: 5,
+    productLimit: 15,
     hasFeatured: true,
     hasVerifiedBadge: false,
     allCities: false,
@@ -28,7 +28,7 @@ export const PLAN_LIMITS = {
   },
   semana_7_days: {
     title: "Semana de Sucesso (7 Dias de Pico)",
-    productLimit: 5,
+    productLimit: 15,
     hasFeatured: true,
     hasVerifiedBadge: false,
     allCities: false,
@@ -37,7 +37,7 @@ export const PLAN_LIMITS = {
   },
   pro: {
     title: "Assinatura MEI Pro",
-    productLimit: 15, // Atualizado para até 15 produtos
+    productLimit: 30,
     hasFeatured: true,
     hasVerifiedBadge: true,
     allCities: false,
@@ -46,10 +46,10 @@ export const PLAN_LIMITS = {
   },
   diamond: {
     title: "Catálogo Diamante",
-    productLimit: 30, // Atualizado para até 30 produtos
+    productLimit: 60,
     hasFeatured: true,
     hasVerifiedBadge: true,
-    allCities: true, // Destaque em todas as cidades!
+    allCities: true,
     price: 49.90,
     days: 30,
   },
@@ -92,7 +92,7 @@ export function getBusinessSubscriptionInfo(biz: Partial<Business>): Subscriptio
       planTitle: "Plano Grátis",
       isFeatured: false,
       isVerified: Boolean(biz.is_verified),
-      productLimit: 5,
+      productLimit: 15,
       featuredUntil: null,
       gracePeriodUntil: null,
       daysRemaining: 0,

@@ -20,11 +20,12 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const invitedSlug = searchParams.get("invitedSlug");
   const invitedName = searchParams.get("invitedName");
+  const modeParam = searchParams.get("mode");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState<"signin" | "signup" | "forgot">(
-    invitedSlug ? "signup" : "signin"
+    invitedSlug || modeParam === "signup" ? "signup" : "signin"
   );
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(

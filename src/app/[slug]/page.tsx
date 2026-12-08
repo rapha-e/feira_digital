@@ -3,19 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { Header } from "@/components/Header";
-import { ProductGrid } from "@/components/ProductGrid";
+import { StoreTopBar } from "@/components/StoreTopBar";
+import { StoreCatalogClient } from "@/components/StoreCatalogClient";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { FormattedBio } from "@/components/FormattedBio";
 import { InstagramIcon } from "@/components/InstagramIcon";
-import { SponsorBanner } from "@/components/SponsorBanner";
-import { getBusinessBySlug, recordStoreView, getActiveSponsors } from "@/lib/data";
+import { getBusinessBySlug, recordStoreView } from "@/lib/data";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 import {
   MapPin,
-  ArrowLeft,
   Store,
-  Package,
   Truck,
   ShoppingBag,
   QrCode,
@@ -24,6 +21,7 @@ import {
   BadgeCheck,
   ShieldCheck,
   ExternalLink,
+  ArrowRight,
 } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -74,10 +72,7 @@ export default async function BusinessProfilePage({
   params,
 }: BusinessProfilePageProps) {
   const { slug } = await params;
-  const [business, sponsors] = await Promise.all([
-    getBusinessBySlug(slug),
-    getActiveSponsors("home"),
-  ]);
+  const business = await getBusinessBySlug(slug);
 
   if (!business) {
     notFound();
@@ -138,20 +133,14 @@ export default async function BusinessProfilePage({
           __html: JSON.stringify(localBusinessJsonLd).replace(/</g, "\\u003c"),
         }}
       />
-      <Header />
+      <StoreTopBar
+        businessName={business.name}
+        avatarUrl={business.avatar_url}
+        isOpen={isOpen}
+        slug={business.slug}
+      />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5">
-        {/* Barra Superior com Link de Retorno */}
-        <div className="flex items-center justify-between">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-900 transition-colors py-1"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Voltar para todas as vitrines</span>
-          </Link>
-        </div>
-
         {/* ================= HERO CARD LIMPO & EQUILIBRADO ================= */}
         <section
           className={`bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border transition-all duration-200 ${
@@ -305,43 +294,39 @@ export default async function BusinessProfilePage({
           </div>
         </section>
 
-        {/* Banner de Apoio B2B / Patrocinador Oficial */}
-        <SponsorBanner sponsors={sponsors} placement="home" />
-
-        {/* ================= CATÁLOGO DE PRODUTOS ================= */}
-        <section className="space-y-3.5 pt-1">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-sm sm:text-base font-bold text-stone-900 tracking-tight">
-                Catálogo de Produtos & Serviços
-              </h2>
-            </div>
-
-            <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">
-              {business.products?.length || 0}{" "}
-              {(business.products?.length || 0) === 1 ? "item" : "itens"}
-            </span>
-          </div>
-
-          <ProductGrid
-            products={business.products || []}
-            businessName={business.name}
-            businessWhatsApp={business.whatsapp}
-            businessId={business.id}
-            storeSlug={business.slug}
-          />
-        </section>
+        {/* ================= CATÁLOGO DE PRODUTOS + SACOLA WHATSAPP ================= */}
+        <StoreCatalogClient
+          products={business.products || []}
+          businessId={business.id}
+          businessName={business.name}
+          businessWhatsApp={business.whatsapp}
+          storeSlug={business.slug}
+          mainWhatsAppUrl={mainWhatsAppUrl}
+          freeDelivery={Boolean(business.free_delivery)}
+          storePickup={business.store_pickup !== false}
+          acceptsPix={business.accepts_pix !== false}
+          acceptsCard={Boolean(business.accepts_card)}
+        />
       </main>
 
+      {/* Rodapé Viral (Single-Player Growth Loop) */}
       <footer className="mt-10 border-t border-stone-200/80 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
-          <p>
-            Vitrine hospedada na{" "}
-            <Link href="/" className="font-bold text-stone-800 hover:text-emerald-700">
-              Feira Digital
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <span>
+              Catálogo digital gratuito criado com{" "}
+              <Link href="/" className="font-bold text-stone-800 hover:text-emerald-700">
+                Feira Digital
+              </Link>
+            </span>
+            <Link
+              href="/criar-catalogo"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] transition-colors"
+            >
+              <span>Crie o seu grátis</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
             </Link>
-          </p>
+          </div>
           <div className="flex items-center gap-4">
             <Link href="/privacidade" className="hover:text-stone-900 transition-colors">
               Privacidade (LGPD)
@@ -352,15 +337,6 @@ export default async function BusinessProfilePage({
           </div>
         </div>
       </footer>
-
-      {/* Botão Flutuante Mobile */}
-      <WhatsAppButton
-        href={mainWhatsAppUrl}
-        businessId={business.id}
-        businessName={business.name}
-        label="Falar no WhatsApp"
-        variant="floating"
-      />
     </div>
   );
 }

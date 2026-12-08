@@ -172,12 +172,12 @@ export function Header() {
               </Link>
 
               <Link
-                href="/painel"
+                href="/criar-catalogo"
                 className="inline-flex items-center gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-xl bg-stone-900 text-white hover:bg-stone-800 text-xs sm:text-sm font-semibold transition-all duration-200 active:scale-[0.98] shadow-xs whitespace-nowrap"
               >
                 <UserCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Sou Empreendedor</span>
-                <span className="sm:hidden">Entrar</span>
+                <span className="hidden sm:inline">Criar Catálogo Grátis</span>
+                <span className="sm:hidden">Criar Loja</span>
               </Link>
             </>
           )}

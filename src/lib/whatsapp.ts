@@ -81,3 +81,52 @@ export function buildProductShareLink(
 
   return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }
+
+export interface CartWhatsAppItem {
+  title: string;
+  price: number;
+  quantity: number;
+}
+
+/**
+ * Monta mensagem estruturada de pedido multi-itens (Sacola) para envio direto no WhatsApp
+ */
+export function buildCartWhatsAppLink(params: {
+  phone: string;
+  businessName: string;
+  items: CartWhatsAppItem[];
+  deliveryMethod?: string;
+  paymentMethod?: string;
+  notes?: string;
+}): string {
+  const cleanNumber = formatWhatsAppNumber(params.phone);
+  const fmt = (val: number) =>
+    new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val);
+
+  const lines = params.items.map((item, idx) => {
+    const subtotal = item.price * item.quantity;
+    return `${idx + 1}. *${item.quantity}x ${item.title}* — ${fmt(subtotal)}`;
+  });
+
+  const total = params.items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+
+  const messageParts = [
+    `Olá, *${params.businessName}*! Gostaria de fazer o seguinte pedido pelo seu catálogo digital:`,
+    "",
+    ...lines,
+    "",
+    `*Total estimado:* ${fmt(total)}`,
+  ];
+
+  if (params.deliveryMethod) {
+    messageParts.push(`*Recebimento:* ${params.deliveryMethod}`);
+  }
+  if (params.paymentMethod) {
+    messageParts.push(`*Pagamento:* ${params.paymentMethod}`);
+  }
+  if (params.notes && params.notes.trim()) {
+    messageParts.push(`*Observação:* ${params.notes.trim()}`);
+  }
+
+  return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(messageParts.join("\n"))}`;
+}

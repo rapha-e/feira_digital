@@ -53,6 +53,7 @@ import { fetchAddressByCep } from "@/lib/geo";
 import { fetchCnpjData, formatCnpj, mapCnaeToCategory } from "@/lib/cnpj";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
 import { LiveStorePreview } from "@/components/LiveStorePreview";
+import { StoreShareKit } from "@/components/StoreShareKit";
 import {
   FileText,
   Smartphone,
@@ -694,7 +695,7 @@ function DashboardContent() {
         accepts_card: acceptsCard,
         views_count: business?.views_count || 142,
         whatsapp_clicks_count: business?.whatsapp_clicks_count || 38,
-        product_limit: business?.product_limit || 5,
+        product_limit: business?.product_limit || 15,
         category: categories.find(c => c.id === categoryId),
       };
       setBusiness(updatedPayload);
@@ -997,7 +998,7 @@ function DashboardContent() {
 
   // Open Standard Product Modal
   const openAddProductModal = () => {
-    const maxLimit = business?.product_limit || 5;
+    const maxLimit = business?.product_limit || 15;
     if (products.length >= maxLimit) {
       setNotification({
         type: "error",
@@ -1041,7 +1042,7 @@ function DashboardContent() {
       return;
     }
 
-    const maxLimit = business.product_limit || 5;
+    const maxLimit = business.product_limit || 15;
 
     if (!isSupabaseConfigured()) {
       if (editingProductId) {
@@ -1154,7 +1155,7 @@ function DashboardContent() {
 
   // --- PILAR 5: CADASTRO RELÂMPAGO ESTILO MAQUININHA (20 SEGUNDOS) ---
   const openQuickPos = () => {
-    const maxLimit = business?.product_limit || 5;
+    const maxLimit = business?.product_limit || 15;
     if (products.length >= maxLimit) {
       setNotification({
         type: "error",
@@ -1289,7 +1290,7 @@ function DashboardContent() {
 
   // --- CADASTRO EM LOTE (VÁRIOS PRODUTOS DE UMA VEZ) ---
   const openBatchModal = () => {
-    const maxLimit = business?.product_limit || 5;
+    const maxLimit = business?.product_limit || 15;
     const remainingSlots = maxLimit - products.length;
 
     if (remainingSlots <= 0) {
@@ -1315,7 +1316,7 @@ function DashboardContent() {
   };
 
   const addBatchRow = () => {
-    const maxLimit = business?.product_limit || 5;
+    const maxLimit = business?.product_limit || 15;
     if (products.length + batchItems.length >= maxLimit) {
       setBatchModalError(`Você pode cadastrar no máximo ${maxLimit - products.length} novos itens agora.`);
       return;
@@ -1417,7 +1418,7 @@ function DashboardContent() {
             accepts_card: acceptsCard,
             views_count: 0,
             whatsapp_clicks_count: 0,
-            product_limit: 5,
+            product_limit: 15,
             category: categories.find(c => c.id === categoryId) || categories[0],
           };
           setBusiness(currentBusiness);
@@ -1468,7 +1469,7 @@ function DashboardContent() {
         }
       }
 
-      const maxLimit = currentBusiness.product_limit || 5;
+      const maxLimit = currentBusiness.product_limit || 15;
       if (products.length + validItems.length > maxLimit) {
         setBatchModalError(
           `Limite de ${maxLimit} produtos atingido. Você pode cadastrar até ${maxLimit - products.length} novos itens.`
@@ -1721,6 +1722,15 @@ function DashboardContent() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-4 sm:py-6 space-y-4">
+        {/* Kit de Divulgação Single-Player (Link Bio + WhatsApp + QR Code) */}
+        {business?.slug && (
+          <StoreShareKit
+            businessName={business.name}
+            slug={business.slug}
+            productsCount={products.length}
+          />
+        )}
+
         {/* Demo Mode Notice */}
         {!isSupabaseConfigured() && (
           <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-3 shadow-xs">

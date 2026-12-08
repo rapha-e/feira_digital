@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { MessageCircle, Package, Share2, Check } from "lucide-react";
+import { MessageCircle, Package, Share2, Check, Plus, Minus, ShoppingBag } from "lucide-react";
 import { Product } from "@/types";
 import { buildProductWhatsAppLink, buildProductShareLink } from "@/lib/whatsapp";
 import { trackWhatsAppClick } from "@/app/actions";
@@ -14,6 +14,9 @@ interface ProductCardProps {
   businessWhatsApp: string;
   businessId?: string;
   storeSlug?: string;
+  cartQuantity?: number;
+  onAddToCart?: () => void;
+  onUpdateCartQuantity?: (quantity: number) => void;
 }
 
 export function ProductCard({
@@ -22,6 +25,9 @@ export function ProductCard({
   businessWhatsApp,
   businessId,
   storeSlug,
+  cartQuantity = 0,
+  onAddToCart,
+  onUpdateCartQuantity,
 }: ProductCardProps) {
   const [copied, setCopied] = useState(false);
   const [expandedDesc, setExpandedDesc] = useState(false);
@@ -186,18 +192,66 @@ export function ProductCard({
           </div>
         </div>
 
-        {/* Botão de Conversão WhatsApp Compacto e Elegante */}
+        {/* Ação Principal: Sacola multi-itens (quando habilitada) ou Pedido Direto WhatsApp */}
         <div className="mt-auto pt-1">
-          <a
-            href={whatsappOrderUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleOrderClick}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-2 px-2.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] active:scale-95 text-white font-bold text-xs shadow-2xs hover:shadow-xs transition-all duration-150 cursor-pointer text-center"
-          >
-            <MessageCircle className="w-3.5 h-3.5 fill-current shrink-0" />
-            <span>Pedir no WhatsApp</span>
-          </a>
+          {onAddToCart && onUpdateCartQuantity ? (
+            cartQuantity > 0 ? (
+              <div className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-emerald-50 border border-emerald-200">
+                <button
+                  type="button"
+                  onClick={() => onUpdateCartQuantity(cartQuantity - 1)}
+                  aria-label={`Diminuir quantidade de ${product.title}`}
+                  className="w-7 h-7 rounded-lg bg-white hover:bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <span className="text-xs font-extrabold text-emerald-900 tabular-nums">
+                  {cartQuantity} na sacola
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onUpdateCartQuantity(cartQuantity + 1)}
+                  aria-label={`Aumentar quantidade de ${product.title}`}
+                  className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onAddToCart}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs shadow-2xs transition-all duration-150 cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Adicionar</span>
+                </button>
+                <a
+                  href={whatsappOrderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleOrderClick}
+                  title={`Pedir ${product.title} direto no WhatsApp`}
+                  aria-label={`Pedir ${product.title} direto no WhatsApp`}
+                  className="p-1.5 sm:p-2 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366] text-[#179948] hover:text-white transition-all active:scale-95 shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4 fill-current" aria-hidden="true" />
+                </a>
+              </div>
+            )
+          ) : (
+            <a
+              href={whatsappOrderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleOrderClick}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-2 px-2.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] active:scale-95 text-white font-bold text-xs shadow-2xs hover:shadow-xs transition-all duration-150 cursor-pointer text-center"
+            >
+              <MessageCircle className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+              <span>Pedir no WhatsApp</span>
+            </a>
+          )}
         </div>
       </div>
     </div>
